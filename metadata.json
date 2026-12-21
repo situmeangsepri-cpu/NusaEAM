@@ -1,0 +1,6 @@
+{
+  "name": "NusaEAM",
+  "description": "Platform Enterprise Asset Management (EAM) real-time dengan pelacakan inventaris Barcode & RFID, pemeliharaan prediktif berbasis IoT, deteksi anomali AI, pelacakan GPS, manajemen risiko FMEA, vendor, dan kontrol akses berbasis peran (RBAC).",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

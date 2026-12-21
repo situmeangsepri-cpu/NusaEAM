@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil publik pengguna perusahaan dan peran RBAC tanpa PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "manager", "technician", "auditor"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "site": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "department", "site", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Data PII pengguna yang terisolasi (email & nomor telepon).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Master data register aset perusahaan dengan Barcode, RFID EPC, GPS, dan metrik sensor IoT.",
+      "type": "object",
+      "properties": {
+        "assetCode": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "serialNumber": { "type": "string", "maxLength": 80 },
+        "barcodeValue": { "type": "string", "maxLength": 64 },
+        "rfidEpc": { "type": "string", "maxLength": 64 },
+        "lifecycleStage": { "type": "string", "enum": ["akuisisi", "penandaan", "operasi", "monitoring", "pemeliharaan", "disposal"] },
+        "status": { "type": "string", "enum": ["Aktif", "Peringatan", "Kritis", "Pemeliharaan", "Tidak Aktif"] },
+        "criticality": { "type": "string", "enum": ["Tinggi", "Sedang", "Rendah"] },
+        "site": { "type": "string", "maxLength": 80 },
+        "locationDetail": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "custodian": { "type": "string", "maxLength": 100 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "purchaseValue": { "type": "number" },
+        "healthScore": { "type": "number" },
+        "rulDays": { "type": "number" },
+        "temperatureC": { "type": "number" },
+        "vibrationMmS": { "type": "number" },
+        "pressureBar": { "type": "number" },
+        "powerKw": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetCode", "name", "category", "barcodeValue", "rfidEpc", "status", "criticality", "site", "healthScore", "ownerId", "createdAt", "updatedAt"]
+    },
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "description": "Surat perintah kerja pemeliharaan preventif, korektif, dan prediktif.",
+      "type": "object",
+      "properties": {
+        "woCode": { "type": "string", "maxLength": 40 },
+        "assetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetName": { "type": "string", "maxLength": 140 },
+        "type": { "type": "string", "enum": ["PM", "CM", "PdM"] },
+        "priority": { "type": "string", "enum": ["Kritis", "Tinggi", "Sedang", "Rendah"] },
+        "status": { "type": "string", "enum": ["Terjadwal", "Dalam Pengerjaan", "Menunggu Suku Cadang", "Selesai"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "assignee": { "type": "string", "maxLength": 100 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "estimatedCost": { "type": "number" },
+        "actualCost": { "type": "number" },
+        "downtimeSavedHours": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["woCode", "assetId", "assetName", "type", "priority", "status", "title", "assignee", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Data vendor, kontrak pemeliharaan, dan kepatuhan SLA.",
+      "type": "object",
+      "properties": {
+        "vendorCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "slaCompliance": { "type": "number" },
+        "avgResponseHours": { "type": "number" },
+        "activeContracts": { "type": "number" },
+        "totalSpend": { "type": "number" },
+        "rating": { "type": "number" },
+        "status": { "type": "string", "enum": ["Aktif", "Evaluasi", "Nonaktif"] },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vendorCode", "name", "category", "slaCompliance", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "RiskAssessment": {
+      "title": "RiskAssessment",
+      "description": "Register manajemen risiko FMEA untuk deteksi potensi kegagalan aset dini.",
+      "type": "object",
+      "properties": {
+        "riskCode": { "type": "string", "maxLength": 40 },
+        "assetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetName": { "type": "string", "maxLength": 140 },
+        "failureMode": { "type": "string", "maxLength": 160 },
+        "likelihood": { "type": "number" },
+        "impact": { "type": "number" },
+        "detection": { "type": "number" },
+        "rpn": { "type": "number" },
+        "mitigationPlan": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Terbuka", "Dalam Mitigasi", "Terkendali"] },
+        "owner": { "type": "string", "maxLength": 100 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["riskCode", "assetId", "assetName", "failureMode", "likelihood", "impact", "detection", "rpn", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "NotificationLog": {
+      "title": "NotificationLog",
+      "description": "Riwayat notifikasi otomatis melalui Email dan SMS saat anomali kritis.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "maxLength": 128 },
+        "assetName": { "type": "string", "maxLength": 140 },
+        "severity": { "type": "string", "enum": ["Kritis", "Peringatan", "Info"] },
+        "channel": { "type": "string", "enum": ["Email", "SMS", "Email & SMS", "Aplikasi"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "deliveryStatus": { "type": "string", "enum": ["Terkirim", "Simulasi", "Tertunda", "Gagal"] },
+        "acknowledged": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "assetName", "severity", "channel", "title", "message", "deliveryStatus", "acknowledged", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil publik pengguna perusahaan dan peran RBAC."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Data PII pengguna terisolasi (email dan telepon)."
+    },
+    "/organizations/{orgId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Master register aset perusahaan."
+    },
+    "/organizations/{orgId}/workOrders/{workOrderId}": {
+      "schema": { "$ref": "#/entities/WorkOrder" },
+      "description": "Work order pemeliharaan PM, CM, dan PdM."
+    },
+    "/organizations/{orgId}/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Direktori vendor dan SLA."
+    },
+    "/organizations/{orgId}/risks/{riskId}": {
+      "schema": { "$ref": "#/entities/RiskAssessment" },
+      "description": "Penilaian risiko FMEA aset."
+    },
+    "/organizations/{orgId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationLog" },
+      "description": "Log notifikasi otomatis Email/SMS."
+    }
+  }
+}

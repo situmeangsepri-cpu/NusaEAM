@@ -1,0 +1,334 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'situmeangsepri@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function canManageAssets() {
+      return isAdmin() || (isVerified() && hasUserProfile() && userRole() in ['admin', 'manager']);
+    }
+    function canOperateMaintenance() {
+      return isAdmin() || (isVerified() && hasUserProfile() && userRole() in ['admin', 'manager', 'technician']);
+    }
+
+    // Validation Helpers
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'department', 'site', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'department', 'site', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['admin', 'manager', 'technician', 'auditor']
+        && data.department is string && data.department.size() <= 80
+        && data.site is string && data.site.size() <= 80
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['assetCode', 'name', 'category', 'barcodeValue', 'rfidEpc', 'status', 'criticality', 'site', 'healthScore', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['assetCode', 'name', 'category', 'serialNumber', 'barcodeValue', 'rfidEpc', 'lifecycleStage', 'status', 'criticality', 'site', 'locationDetail', 'department', 'custodian', 'vendorId', 'purchaseValue', 'healthScore', 'rulDays', 'temperatureC', 'vibrationMmS', 'pressureBar', 'powerKw', 'lat', 'lng', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.assetCode is string && data.assetCode.size() >= 1 && data.assetCode.size() <= 40 && data.assetCode.matches('^[A-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 80))
+        && data.barcodeValue is string && data.barcodeValue.size() >= 1 && data.barcodeValue.size() <= 64
+        && data.rfidEpc is string && data.rfidEpc.size() >= 1 && data.rfidEpc.size() <= 64
+        && (!('lifecycleStage' in data) || data.lifecycleStage in ['akuisisi', 'penandaan', 'operasi', 'monitoring', 'pemeliharaan', 'disposal'])
+        && data.status in ['Aktif', 'Peringatan', 'Kritis', 'Pemeliharaan', 'Tidak Aktif']
+        && data.criticality in ['Tinggi', 'Sedang', 'Rendah']
+        && data.site is string && data.site.size() >= 1 && data.site.size() <= 80
+        && (!('locationDetail' in data) || (data.locationDetail is string && data.locationDetail.size() <= 120))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 80))
+        && (!('custodian' in data) || (data.custodian is string && data.custodian.size() <= 100))
+        && (!('vendorId' in data) || (data.vendorId is string && data.vendorId.size() <= 128))
+        && (!('purchaseValue' in data) || (data.purchaseValue is number && data.purchaseValue >= 0))
+        && data.healthScore is number && data.healthScore >= 0 && data.healthScore <= 100
+        && (!('rulDays' in data) || (data.rulDays is number && data.rulDays >= 0))
+        && (!('temperatureC' in data) || data.temperatureC is number)
+        && (!('vibrationMmS' in data) || (data.vibrationMmS is number && data.vibrationMmS >= 0))
+        && (!('pressureBar' in data) || (data.pressureBar is number && data.pressureBar >= 0))
+        && (!('powerKw' in data) || (data.powerKw is number && data.powerKw >= 0))
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkOrder(data) {
+      return data.keys().hasAll(['woCode', 'assetId', 'assetName', 'type', 'priority', 'status', 'title', 'assignee', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['woCode', 'assetId', 'assetName', 'type', 'priority', 'status', 'title', 'assignee', 'vendorId', 'estimatedCost', 'actualCost', 'downtimeSavedHours', 'dueDate', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.woCode is string && data.woCode.size() >= 1 && data.woCode.size() <= 40
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 128 && data.assetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.assetName is string && data.assetName.size() >= 1 && data.assetName.size() <= 140
+        && data.type in ['PM', 'CBM', 'CM', 'PdM']
+        && data.priority in ['Kritis', 'Tinggi', 'Sedang', 'Rendah']
+        && data.status in ['Terjadwal', 'Dalam Pengerjaan', 'Menunggu Suku Cadang', 'Selesai']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.assignee is string && data.assignee.size() >= 1 && data.assignee.size() <= 100
+        && (!('vendorId' in data) || (data.vendorId is string && data.vendorId.size() <= 128))
+        && (!('estimatedCost' in data) || (data.estimatedCost is number && data.estimatedCost >= 0))
+        && (!('actualCost' in data) || (data.actualCost is number && data.actualCost >= 0))
+        && (!('downtimeSavedHours' in data) || (data.downtimeSavedHours is number && data.downtimeSavedHours >= 0))
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVendor(data) {
+      return data.keys().hasAll(['vendorCode', 'name', 'category', 'slaCompliance', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['vendorCode', 'name', 'category', 'contactName', 'slaCompliance', 'avgResponseHours', 'activeContracts', 'totalSpend', 'rating', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.vendorCode is string && data.vendorCode.size() >= 1 && data.vendorCode.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && (!('contactName' in data) || (data.contactName is string && data.contactName.size() <= 100))
+        && data.slaCompliance is number && data.slaCompliance >= 0 && data.slaCompliance <= 100
+        && (!('avgResponseHours' in data) || (data.avgResponseHours is number && data.avgResponseHours >= 0))
+        && (!('activeContracts' in data) || (data.activeContracts is number && data.activeContracts >= 0))
+        && (!('totalSpend' in data) || (data.totalSpend is number && data.totalSpend >= 0))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && data.status in ['Aktif', 'Evaluasi', 'Nonaktif']
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRisk(data) {
+      return data.keys().hasAll(['riskCode', 'assetId', 'assetName', 'failureMode', 'likelihood', 'impact', 'detection', 'rpn', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['riskCode', 'assetId', 'assetName', 'failureMode', 'likelihood', 'impact', 'detection', 'rpn', 'mitigationPlan', 'status', 'owner', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.riskCode is string && data.riskCode.size() >= 1 && data.riskCode.size() <= 40
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 128 && data.assetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.assetName is string && data.assetName.size() >= 1 && data.assetName.size() <= 140
+        && data.failureMode is string && data.failureMode.size() >= 1 && data.failureMode.size() <= 160
+        && data.likelihood is number && data.likelihood >= 1 && data.likelihood <= 5
+        && data.impact is number && data.impact >= 1 && data.impact <= 5
+        && data.detection is number && data.detection >= 1 && data.detection <= 5
+        && data.rpn is number && data.rpn >= 1 && data.rpn <= 125
+        && (!('mitigationPlan' in data) || (data.mitigationPlan is string && data.mitigationPlan.size() <= 400))
+        && data.status in ['Terbuka', 'Dalam Mitigasi', 'Terkendali']
+        && (!('owner' in data) || (data.owner is string && data.owner.size() <= 100))
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['assetId', 'assetName', 'severity', 'channel', 'title', 'message', 'deliveryStatus', 'acknowledged', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['assetId', 'assetName', 'severity', 'channel', 'title', 'message', 'deliveryStatus', 'acknowledged', 'ownerId', 'createdAt'])
+        && data.assetId is string && data.assetId.size() <= 128
+        && data.assetName is string && data.assetName.size() <= 140
+        && data.severity in ['Kritis', 'Peringatan', 'Info']
+        && data.channel in ['Email', 'SMS', 'Email & SMS', 'Aplikasi']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.deliveryStatus in ['Terkirim', 'Simulasi', 'Tertunda', 'Gagal']
+        && data.acknowledged is bool
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp;
+    }
+
+    // Trusted Admin Markers
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Users (Public Non-PII Profile)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'auditor' || isBootstrappedAdmin());
+      allow update: if isValidUserProfile(incoming())
+        && isValidId(userId)
+        && isVerified()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'department', 'site', 'displayName', 'avatarUrl', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'site', 'avatarUrl', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Isolated PII Subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerified()
+          && isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivate(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidUserPrivate(incoming())
+          && isVerified()
+          && isValidId(userId) && isValidId(docId)
+          && (isOwner(userId) || isAdmin())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // Organization-scoped EAM Records
+    match /organizations/{orgId} {
+
+      match /assets/{assetId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(assetId) && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow create: if isVerified()
+          && isValidId(orgId) && isValidId(assetId)
+          && isValidAsset(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageAssets();
+        allow update: if isValidAsset(incoming())
+          && isVerified()
+          && isValidId(orgId) && isValidId(assetId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['assetCode', 'name', 'category', 'serialNumber', 'barcodeValue', 'rfidEpc', 'lifecycleStage', 'status', 'criticality', 'site', 'locationDetail', 'department', 'custodian', 'vendorId', 'purchaseValue', 'healthScore', 'rulDays', 'temperatureC', 'vibrationMmS', 'pressureBar', 'powerKw', 'lat', 'lng', 'updatedAt'])) ||
+            (canManageAssets() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'serialNumber', 'lifecycleStage', 'status', 'criticality', 'site', 'locationDetail', 'department', 'custodian', 'vendorId', 'purchaseValue', 'healthScore', 'rulDays', 'temperatureC', 'vibrationMmS', 'pressureBar', 'powerKw', 'lat', 'lng', 'updatedAt'])) ||
+            (canOperateMaintenance() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lifecycleStage', 'healthScore', 'temperatureC', 'vibrationMmS', 'pressureBar', 'powerKw', 'lat', 'lng', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(orgId) && isValidId(assetId);
+      }
+
+      match /workOrders/{workOrderId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(workOrderId) && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow create: if isVerified()
+          && isValidId(orgId) && isValidId(workOrderId)
+          && isValidWorkOrder(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canOperateMaintenance();
+        allow update: if isValidWorkOrder(incoming())
+          && isVerified()
+          && isValidId(orgId) && isValidId(workOrderId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'priority', 'status', 'assignee', 'vendorId', 'estimatedCost', 'actualCost', 'downtimeSavedHours', 'dueDate', 'updatedAt'])) ||
+            (existing().status != 'Selesai' && canOperateMaintenance() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'actualCost', 'downtimeSavedHours', 'assignee', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(orgId) && isValidId(workOrderId);
+      }
+
+      match /vendors/{vendorId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(vendorId) && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow create: if isVerified()
+          && isValidId(orgId) && isValidId(vendorId)
+          && isValidVendor(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageAssets();
+        allow update: if isValidVendor(incoming())
+          && isVerified()
+          && isValidId(orgId) && isValidId(vendorId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && canManageAssets()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'contactName', 'slaCompliance', 'avgResponseHours', 'activeContracts', 'totalSpend', 'rating', 'status', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(orgId) && isValidId(vendorId);
+      }
+
+      match /risks/{riskId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(riskId) && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow create: if isVerified()
+          && isValidId(orgId) && isValidId(riskId)
+          && isValidRisk(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canOperateMaintenance();
+        allow update: if isValidRisk(incoming())
+          && isVerified()
+          && isValidId(orgId) && isValidId(riskId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && canOperateMaintenance()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['failureMode', 'likelihood', 'impact', 'detection', 'rpn', 'mitigationPlan', 'status', 'owner', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(orgId) && isValidId(riskId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(notificationId) && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid || hasUserProfile());
+        allow create: if isVerified()
+          && isValidId(orgId) && isValidId(notificationId)
+          && isValidNotification(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && canOperateMaintenance();
+        allow update: if isValidNotification(incoming())
+          && isVerified()
+          && isValidId(orgId) && isValidId(notificationId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && (isAdmin() || hasUserProfile())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged']);
+        allow delete: if isAdmin() && isValidId(orgId) && isValidId(notificationId);
+      }
+    }
+  }
+}
